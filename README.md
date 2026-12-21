@@ -1,6 +1,6 @@
-# ENGL 020 Integrated Materials
+# ENGL 020 Materials
 
-ENGL020 practice materials adapted from Dan Oxley's Integrated Materials packet.
+ENGL020 practice materials, including Life and Reading Explorer Supplemental Materials and Dan Oxley's Integrated Materials packet
 
 Static HTML, CSS and JavaScript, with local audio and source-page images. Reading answers, flags, vocabulary progress and writing notes are saved in the browser.
 

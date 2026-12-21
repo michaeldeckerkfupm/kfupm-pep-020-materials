@@ -160,9 +160,21 @@ const SECTION_LABELS={'life':'Life','reading-explorer':'Reading Explorer','integ
 let returnSection='integrated-materials';
 function sectionToolbar(title){let bar=E('div',undefined,'course-section-toolbar');bar.append(B('Home',()=>go('')),titled('h2',title));return bar}
 function courseHome(){active=null;document.title='ENGL020 Materials';app.replaceChildren();let home=E('div',undefined,'course-home'),first=E('section'),second=E('section');first.append(E('h2','First half: Supplemental materials'));let buttons=E('div',undefined,'course-book-buttons');for(let [id,book,level] of [['life','Life','Upper-Intermediate'],['reading-explorer','Reading Explorer','Book 4']]){let b=B('',()=>go(id),'primary course-choice');b.append(E('em',book),E('small',level));buttons.append(b)}first.append(buttons);second.append(E('h2','Second Half: Integrated Materials'));let integrated=B('',()=>go('integrated-materials'),'course-integrated-card'),copy=E('span');copy.append(E('strong','Integrated Materials'),E('small','Units 1–8 and reference materials'));integrated.append(copy,E('span','Open ›','course-open'));second.append(integrated);home.append(first,second);app.append(home)}
-function bookMenu(id){active=null;returnSection=id;let life=id==='life',title=life?'Life Upper-Intermediate':'Reading Explorer 4';document.title=title+' | ENGL020 Materials';app.replaceChildren(sectionToolbar(title));let panel=E('section',undefined,'panel course-book-panel');panel.append(E('h3','Vocabulary practice'));let list=E('div',undefined,'course-book-list');let activities=DATA.activities.filter(a=>!a.retiredEdition&&(life?a.id==='reference-261':a.id==='reference-248'||isExplorer(a)));for(let a of activities){let label=a.id==='reference-248'||a.id==='reference-261'?'Master vocabulary list':a.title.replace('Reading Explorer 4 · ','');let b=B('',()=>go(a.id));b.append(E('span',label));if(a.vocab?.length)b.append(E('small',a.vocab.length+' words'));list.append(b)}panel.append(list);app.append(panel)}
+function hydrateMasterVocabulary(activity){
+  if(!activity||!['reference-248','reference-261'].includes(activity.id)||activity.vocab?.length)return activity;
+  const normalized=activity.text.replace(/ (Unit \d+ intro)\n/g,'\n\n$1\n');
+  let group='';const words=[];
+  for(const raw of normalized.replace(/\r\n?/g,'\n').split('\n')){
+    const line=raw.trim();if(!line)continue;
+    if(/^(?:Unit \d+(?:[A-C]| intro)|Text \d+[AB])$/.test(line)){group=line;continue}
+    const match=line.match(/^(.*?) \(([^()]*?) · ([^()]*?)\) (.+)$/);if(!match)continue;
+    words.push({word:match[1],meta:match[2]+' · '+match[3],partOfSpeech:match[2],level:match[3],meaning:match[4],group});
+  }
+  activity.vocab=words;activity.vocabEdition='v9';return activity;
+}
+function bookMenu(id){active=null;returnSection=id;DATA.activities.filter(a=>['reference-248','reference-261'].includes(a.id)).forEach(hydrateMasterVocabulary);let life=id==='life',title=life?'Life Upper-Intermediate':'Reading Explorer 4';document.title=title+' | ENGL020 Materials';app.replaceChildren(sectionToolbar(title));let panel=E('section',undefined,'panel course-book-panel');panel.append(E('h3','Vocabulary practice'));let list=E('div',undefined,'course-book-list');let activities=DATA.activities.filter(a=>!a.retiredEdition&&(life?a.id==='reference-261':a.id==='reference-248'||isExplorer(a)));for(let a of activities){let label=a.id==='reference-248'||a.id==='reference-261'?'Master vocabulary list':a.title.replace('Reading Explorer 4 · ','');let b=B('',()=>go(a.id));b.append(E('span',label));if(a.vocab?.length)b.append(E('small',a.vocab.length+' words'));list.append(b)}panel.append(list);app.append(panel)}
 
-function go(id){location.hash=id||''}document.querySelector('header').onclick=e=>{if(e.target.closest('button'))return;e.preventDefault();if(location.hash){go('')}else route();window.scrollTo(0,0)};function route(){clearInterval(ticker);let id=decodeURIComponent(location.hash.slice(1)),legacy=id.match(/^vocab-Text(\d+)$/);if(legacy)id='reading-'+legacy[1];active=DATA.activities.find(a=>a.id===id);if(active){state=read(active.id);if(active.scoreRevision&&state.scoreRevision!==active.scoreRevision){if(state.firstScore!==undefined)state.firstScoreTotal??=active.previousScoreTotal??active.questions.filter(q=>Number.isInteger(q.key)).length;if(state.submitted)state.score=active.questions.filter((q,i)=>Number.isInteger(q.key)&&state.answers[i]===q.key).length;state.scoreRevision=active.scoreRevision}state.checks||={};if(active.skill==='Reading'){let old=read('vocab-Text'+active.id.split('-')[1]);if(!active.vocabRevision||state.vocabRevision!==active.vocabRevision)state.known={...(old.known||{}),...(state.known||{})};state.part=legacy?'vocabulary':state.part||'reading'}else state.known||={};if(active.vocabRevision&&state.vocabRevision!==active.vocabRevision){let known=state.known||{};state.known=Object.fromEntries(active.vocabV9PreviousIndices.map((oldIndex,newIndex)=>[newIndex,oldIndex>=0&&!!known[oldIndex]]));if(state.matching){state.v8MatchingArchive=state.matching;delete state.matching}state.vocabRevision=active.vocabRevision}pageIndex=0;view='image';flashIndex=0;revealed=false;selectedWord='';if(state.order?.length!==(active.questions||[]).length)state.order=(active.questions||[]).map(q=>q.picture?q.options.map((_,i)=>i):shuffled(q.options.length));renderActivity();save()}else if(id==='integrated-materials'){returnSection=id;menu()}else if(id==='life'||id==='reading-explorer')bookMenu(id);else{ returnSection='integrated-materials';courseHome()}window.scrollTo(0,0)}
+function go(id){location.hash=id||''}document.querySelector('header').onclick=e=>{if(e.target.closest('button'))return;e.preventDefault();if(location.hash){go('')}else route();window.scrollTo(0,0)};function route(){clearInterval(ticker);let id=decodeURIComponent(location.hash.slice(1)),legacy=id.match(/^vocab-Text(\d+)$/);if(legacy)id='reading-'+legacy[1];active=DATA.activities.find(a=>a.id===id);if(active){hydrateMasterVocabulary(active);state=read(active.id);if(active.scoreRevision&&state.scoreRevision!==active.scoreRevision){if(state.firstScore!==undefined)state.firstScoreTotal??=active.previousScoreTotal??active.questions.filter(q=>Number.isInteger(q.key)).length;if(state.submitted)state.score=active.questions.filter((q,i)=>Number.isInteger(q.key)&&state.answers[i]===q.key).length;state.scoreRevision=active.scoreRevision}state.checks||={};if(active.skill==='Reading'){let old=read('vocab-Text'+active.id.split('-')[1]);if(!active.vocabRevision||state.vocabRevision!==active.vocabRevision)state.known={...(old.known||{}),...(state.known||{})};state.part=legacy?'vocabulary':state.part||'reading'}else state.known||={};if(active.vocabRevision&&state.vocabRevision!==active.vocabRevision){let known=state.known||{};state.known=Object.fromEntries(active.vocabV9PreviousIndices.map((oldIndex,newIndex)=>[newIndex,oldIndex>=0&&!!known[oldIndex]]));if(state.matching){state.v8MatchingArchive=state.matching;delete state.matching}state.vocabRevision=active.vocabRevision}pageIndex=0;view='image';flashIndex=0;revealed=false;selectedWord='';if(state.order?.length!==(active.questions||[]).length)state.order=(active.questions||[]).map(q=>q.picture?q.options.map((_,i)=>i):shuffled(q.options.length));renderActivity();save()}else if(id==='integrated-materials'){returnSection=id;menu()}else if(id==='life'||id==='reading-explorer')bookMenu(id);else{ returnSection='integrated-materials';courseHome()}window.scrollTo(0,0)}
 function menu(){active=null;document.title='Integrated Materials | ENGL020 Materials';app.innerHTML='<section class="tools"><label class="sr-only" for="search">Search materials</label><input id="search" type="search" placeholder="Search materials"><label class="sr-only" for="unit">Choose a unit</label><select id="unit"><option value="all">All materials</option>'+DATA.units.map((u,i)=>'<option value="'+(i+1)+'">Unit '+(i+1)+': '+u[0]+'</option>').join('')+'<option value="re">Reading Explorer Vocabulary</option><option value="0">Reference materials</option></select><div class="tabs" id="skill-tabs"></div></section><p id="activity-count" class="muted"></p><div id="catalog"></div><p class="note">Practice results stay in this browser and are not sent to your teacher.</p>';
 app.prepend(sectionToolbar('Integrated Materials'));$('#search').value=query;$('#search').oninput=e=>{query=e.target.value;catalog()};$('#unit').value=unit;$('#unit').onchange=e=>{unit=e.target.value;catalog()};for(let skill of ['All','Reading','Listening','Speaking','Writing','Vocabulary']){let b=B(skill,()=>{filter=skill;catalog()});b.dataset.skill=skill;$('#skill-tabs').append(b)}catalog()}
 function titled(tag,text,cls){let node=E(tag,undefined,cls);let parts=text.split(/(Reading Explorer)/g);for(const part of parts)node.append(part==='Reading Explorer'?E('em',part):document.createTextNode(part));return node}function isExplorer(a){return a.id.startsWith('vocab-ReadingExplorer')}
@@ -170,7 +182,7 @@ function catalog(){document.querySelectorAll('[data-skill]').forEach(b=>b.setAtt
 
 function activityHeading(){return active.unit?'Unit '+active.unit+' - '+active.title:active.title}function renderActivity(){document.title=activityHeading()+' | ENGL020 Materials';try{localStorage.setItem(NS+'last',active.id)}catch(e){}app.replaceChildren();let toolbar=E('div',undefined,'activity-toolbar');toolbar.append(B('Back to '+SECTION_LABELS[returnSection],()=>go(returnSection)),titled('strong',activityHeading()));let restart=B(active.skill==='Reading'?'Restart reading':active.skill==='Listening'?'Restart test':'Restart practice',()=>{if(!confirm('Clear the current answers and start again? Your first submitted score will be kept.'))return;state.answers={};state.flags={};state.submitted=false;state.deadline=null;state.order=(active.questions||[]).map(q=>q.picture?q.options.map((_,i)=>i):shuffled(q.options.length));save();renderActivity()});if(active.questions?.length||active.bank)toolbar.append(restart);else toolbar.append(E('span'));app.append(toolbar);let status=E('p',storageOK?'':'Saving is unavailable in this browser.','note');status.id='save-status';app.append(status);
 if(active.skill==='Reading'){renderPartTabs();if(state.part==='vocabulary'){renderVocabulary();startTimer();return}}
-if(active.retiredEdition==='v8'&&active.skill==='Writing'){const archive=E('p','Archived V8 writing material. Your earlier work is still available here.','notice');const revised=DATA.activities.find(a=>a.legacyWriting===active.id);if(revised)archive.append(document.createTextNode(' '),B('Open revised V9 pack',()=>go(revised.id)));app.append(archive)}if(active.id==='reference-165'){renderEssayGuide();return}if(active.skill==='Writing'&&writingPackConfig()){renderWritingPack();return}if(active.warmup){renderWarmup();return}if(active.bank){renderBank();return}if(active.id==='reference-261'){renderVocabularyReferenceTable();return}if(active.skill==='Vocabulary'&&active.vocab?.length){renderVocabulary();return}
+if(active.retiredEdition==='v8'&&active.skill==='Writing'){const archive=E('p','Archived V8 writing material. Your earlier work is still available here.','notice');const revised=DATA.activities.find(a=>a.legacyWriting===active.id);if(revised)archive.append(document.createTextNode(' '),B('Open revised V9 pack',()=>go(revised.id)));app.append(archive)}if(active.id==='reference-165'){renderEssayGuide();return}if(active.skill==='Writing'&&writingPackConfig()){renderWritingPack();return}if(active.warmup){renderWarmup();return}if(active.bank){renderBank();return}if(active.skill==='Vocabulary'&&active.vocab?.length){renderVocabulary();return}
 let workspace=E('div',undefined,'workspace');if(active.skill==='Listening'&&active.audio?.length){workspace.classList.add('listening-layout');let left=renderPlayers();if(active.pages.length){let detail=E('details');detail.append(E('summary','Original activity'),sourcePanel());left.append(detail)}workspace.append(left)}else if(active.pages.length)workspace.append(sourcePanel());else workspace.classList.add('single');let right=E('section',undefined,'panel');workspace.append(right);app.append(workspace);if(active.responseGroups)renderOpenResponses(right);else if(active.questions?.length)renderQuestions(right);else renderNotebook(right);if(active.extraAudio)right.prepend(E('p',active.text,'notice'));if(active.skill==='Writing')workspace.classList.add('writing');if(active.skill==='Listening'&&active.questions?.length){let nav=$('#question-nav');workspace.firstChild.append(nav)}startTimer();}
 function renderPlayers(){let panel=E('section',undefined,'panel');panel.classList.add('listening-player');panel.append(E('h2','Listening'));if(active.instructions)panel.append(E('p',active.instructions));if(active.visualFrames)for(const frame of active.visualFrames)panel.append(readingImage(frame));if(active.contentImages?.length)panel.append(contentGallery());if(active.illustration){let figure=E('img');figure.src=active.illustration;figure.alt=active.illustrationAlt||'Listening illustration';figure.style.cssText='display:block;width:100%;max-width:420px;height:auto;object-fit:contain;margin:12px auto 20px';panel.append(figure)}state.playback||={};const owner=active.id;for(const recording of active.audio){let label=E('div',recording.label,'tag');let player=E('audio');player.controls=true;player.preload='none';player.src=recording.src;player.style.width='100%';player.style.display='block';player.style.margin='8px 0 16px';player.setAttribute('aria-label',recording.label+' audio player');player.addEventListener('loadedmetadata',()=>{let t=state.playback?.[recording.label]||0;if(active?.id===owner&&t>0&&t<player.duration-1)player.currentTime=t});let lastSaved=0;const remember=()=>{if(active?.id!==owner)return;state.playback[recording.label]=player.currentTime;save()};player.addEventListener('timeupdate',()=>{if(Date.now()-lastSaved>3000){remember();lastSaved=Date.now()}});player.addEventListener('pause',remember);player.addEventListener('play',()=>{panel.querySelectorAll('audio').forEach(other=>{if(other!==player)other.pause()})});player.addEventListener('error',()=>{let note=E('p','Audio could not load. Check your connection and reload the page.','notice');label.after(note)});panel.append(label,player)}panel.append(E('p',active.questions?.length?'Answer on this page and click Submit Answers.':active.responseGroups?'Listen and answer the questions. Your responses save automatically.':'Listen and take notes. Mark practice complete when finished.','note'));return panel}
 function sourcePageCount(){return active.skill==='Reading'&&active.readingFrames?1:active.pages.length}function contentGallery(frames=active.contentImages||[]){let gallery=E('div',undefined,'activity-illustrations');gallery.setAttribute('aria-label','Activity illustrations');for(const frame of frames){let figure=E('figure');figure.append(readingImage(frame));if(frame.caption)figure.append(E('figcaption',frame.caption));gallery.append(figure)}return gallery}function readingStack(){let stack=E('div',undefined,'reading-image-stack');for(const frame of active.readingFrames)stack.append(readingImage(frame));return stack}function readingImage(frame){let [x,y,right,bottom]=frame.crop,wrap=E('div',undefined,'reading-image-crop'),img=E('img');wrap.style.aspectRatio=(right-x)+' / '+(bottom-y);img.src=frame.src||DATA.images[frame.page];img.alt=frame.alt||activityHeading()+', passage from page '+frame.page;if(frame.src){img.style.cssText='width:100%;height:auto;position:static';wrap.append(img);return wrap}img.style.cssText='position:absolute;max-width:none;width:'+(frame.imageSize?.[0]||804)/(right-x)*100+'%;height:auto;left:'+(-x/(right-x)*100)+'%;top:'+(-y/(bottom-y)*100)+'%';wrap.append(img);return wrap}function sourcePanel(){let panel=E('section',undefined,'panel'),bar=E('div',undefined,'panel-bar');bar.append(E('strong',active.skill==='Reading'?'Reading passage':'Source material'));bar.append(B('Zoom',()=>openSourceZoom()));for(let v of ['image','text']){let b=B(v==='image'?'Original page':'Text view',()=>{view=v;redrawSource()});b.dataset.view=v;bar.append(b)}let pager=E('div',undefined,'actions');pager.append(B('←',()=>{pageIndex=Math.max(0,pageIndex-1);redrawSource()}),E('span',''),B('→',()=>{pageIndex=Math.min(sourcePageCount()-1,pageIndex+1);redrawSource()}));pager.id='source-pager';bar.append(pager);panel.append(bar);let content=E('div',undefined,'source-body');content.id='source-content';panel.append(content);queueMicrotask(redrawSource);return panel}
@@ -234,127 +246,66 @@ function startTimer(){clearInterval(ticker);let tick=()=>{let n=$('#timer');if(!
 function renderOpenResponses(panel){panel.append(E('h2','Listening questions'),E('p','Write your answers, then compare them with your partner. These open responses are not automatically graded.','muted'));state.responses||={};let index=0;for(const group of active.responseGroups){panel.append(E('h3',group.heading));for(const prompt of group.prompts){const key=String(index++),label=E('label',prompt),input=E('textarea');input.rows=2;input.id='response-'+key;label.htmlFor=input.id;input.value=state.responses[key]||'';input.oninput=()=>{state.responses[key]=input.value;save()};panel.append(label,input)}}let controls=E('div',undefined,'actions');controls.append(B(state.completed?'Marked complete':'Mark practice complete',()=>{state.completed=!state.completed;save();renderActivity()}));if(active.related)controls.append(B('Open follow-up discussion',()=>go(active.related)));panel.append(controls)}
 function renderNotebook(panel){let box=E('div',undefined,'notebook');panel.append(box);let writing=active.skill==='Writing';box.append(E('h3',writing?'Writing':'Notes'),E('p',writing?'Follow the task instructions and word limit on the source page.':'Write your notes or answers below. Open responses are not automatically graded.','muted'));let notes=E('textarea');notes.setAttribute('aria-label','Planning and preparation notes');notes.placeholder=writing?'Plan your main points and supporting examples…':'Preparation notes, answers, and useful language…';notes.value=state.notes||'';notes.oninput=()=>{state.notes=notes.value;save()};box.append(notes);
 if(writing){box.append(E('h3','Draft'));let draft=E('textarea',undefined,'draft');draft.setAttribute('aria-label','Writing draft');draft.placeholder='Write your response here…';draft.value=state.draft||'';let stats=E('p','','stats');function counts(){let t=draft.value.trim();stats.textContent=(t?t.split(/\s+/).length:0)+' words · '+(t?t.split(/\n\s*\n/).length:0)+' paragraphs'}draft.oninput=()=>{state.draft=draft.value;save();counts()};box.append(draft,stats);counts();let checks=E('div',undefined,'checklist');checks.append(E('h3','Self-review'));['I answered the exact task.','My ideas are organized into clear paragraphs.','I supported my main points with explanations or examples.','I checked grammar, spelling, and the source word limit.'].forEach((s,i)=>{let l=E('label'),c=E('input');c.type='checkbox';c.checked=!!state.checks[i];c.onchange=()=>{state.checks[i]=c.checked;save()};l.append(c,document.createTextNode(' '+s));checks.append(l)});box.append(checks)}else if(active.skill==='Speaking'){box.append(E('h3','Speaking practice timer'));let timer=E('span','Ready','timer');timer.id='speaking-timer';let rem=0;const start=secs=>{clearInterval(ticker);rem=secs;timer.textContent=Math.floor(rem/60)+':'+String(rem%60).padStart(2,'0');ticker=setInterval(()=>{rem--;timer.textContent=rem>0?Math.floor(rem/60)+':'+String(rem%60).padStart(2,'0'):'Time finished';if(rem<=0)clearInterval(ticker)},1000)};let controls=E('div',undefined,'actions');if(active.title.startsWith('Speaking Part C:'))controls.append(B('Start 3-minute discussion',()=>start(180)));else controls.append(B('20s preparation',()=>start(20)),B('60s response',()=>start(60)));controls.append(B('Stop',()=>{clearInterval(ticker);timer.textContent='Stopped'}),timer);box.append(controls)}let actions=E('div',undefined,'actions');actions.style.marginTop='18px';actions.append(B('Download my work',()=>{let blob=new Blob([active.title+'\n\n'+(state.notes||'')+'\n\n'+(state.draft||'')],{type:'text/plain'}),a=E('a');a.href=URL.createObjectURL(blob);a.download=active.id+'-my-work.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}),B(state.completed?'Marked complete':'Mark practice complete',()=>{state.completed=!state.completed;save();renderActivity()}));box.append(actions)}
-function renderVocabularyReferenceTable(){
-  const panel=E('section',undefined,'panel vocab-layout vocab-reference');
-  panel.append(E('p','Browse all 479 words and phrases by unit.','muted'));
-  const wrap=E('div',undefined,'vocab-table-wrap'),table=E('table'),caption=E('caption','Life Upper-Intermediate vocabulary list');
+function setVocabularyMode(mode){state.vocabMode=mode;save();renderActivityVocabulary()}
+function vocabularyModeBar(outer,mode){
+  const modebar=E('div',undefined,'actions');
+  const isMaster=['reference-248','reference-261'].includes(active.id);
+  if(isMaster)modebar.append(B('Vocabulary list',()=>setVocabularyMode('list'),mode==='list'?'primary':''));
+  modebar.append(B('Flashcards',()=>setVocabularyMode('flashcards'),mode==='flashcards'?'primary':''),B('Matching practice',()=>{state.vocabMode='matching';save();renderMatching(outer)},mode==='matching'?'primary':''));
+  outer.append(modebar);
+}
+function appendVocabularySource(outer){
+  const source=E('details');source.style.marginTop='20px';source.append(E('summary','Original vocabulary pages'));
+  for(const page of (active.skill==='Reading'?active.vocabularyPages:active.pages)){const img=E('img');img.src=active.vocabEdition==='v9'?DATA.v9Images[page]:DATA.images[page];img.alt='Vocabulary source page '+page;img.loading='lazy';img.style.width='100%';source.append(img)}
+  outer.append(source);
+}
+function renderMasterVocabularyList(outer){
+  outer.classList.add('vocab-reference');
+  const words=active.vocab;
+  outer.append(E('p',words.length+' words and phrases','muted'));
+  vocabularyModeBar(outer,'list');
+  const wrap=E('div',undefined,'vocab-table-wrap'),table=E('table'),caption=E('caption',active.title);
   caption.className='sr-only';
   const head=E('thead'),headRow=E('tr');
   ['Word or phrase','Part of speech','Level','Meaning'].forEach(label=>{const th=E('th',label);th.scope='col';headRow.append(th)});
   head.append(headRow);table.append(caption,head);
-  const body=E('tbody');
-  const normalized=active.text.replace(/ (Unit \\d+ intro)\\n/g,'\\n\\n$1\\n');
-  let currentUnit='';
-  for(const raw of normalized.replace(/\\r\\n?/g,'\\n').split('\\n')){
-    const line=raw.trim();
-    if(!line)continue;
-    if(/^Unit \\d+(?:[A-C]| intro)$/.test(line)){
-      currentUnit=line;
-      const groupRow=E('tr',undefined,'vocab-unit-row'),groupHead=E('th',currentUnit);
-      groupHead.colSpan=4;groupHead.scope='rowgroup';groupRow.append(groupHead);body.append(groupRow);
-      continue;
-    }
-    const match=line.match(/^(.*?) \\(([^()]*?) · ([^()]*?)\\) (.+)$/);
-    if(!match)continue;
-    const row=E('tr');
-    row.append(E('td',match[1]),E('td',match[2]),E('td',match[3]),E('td',match[4]));
-    body.append(row);
+  const body=E('tbody');let currentGroup='';
+  for(const word of words){
+    if(word.group!==currentGroup){currentGroup=word.group;const groupRow=E('tr',undefined,'vocab-unit-row'),groupHead=E('th',currentGroup);groupHead.colSpan=4;groupHead.scope='rowgroup';groupRow.append(groupHead);body.append(groupRow)}
+    const row=E('tr');row.append(E('td',word.word),E('td',word.partOfSpeech),E('td',word.level),E('td',word.meaning));body.append(row);
   }
-  table.append(body);wrap.append(table);panel.append(wrap);
-  const source=E('details');source.style.marginTop='20px';source.append(E('summary','Original vocabulary pages'));
-  for(const page of active.pages){const img=E('img');img.src=DATA.v9Images[page];img.alt='Vocabulary source page '+page;img.loading='lazy';img.style.width='100%';source.append(img)}
-  panel.append(source);app.append(panel);
+  table.append(body);wrap.append(table);outer.append(wrap);appendVocabularySource(outer);
 }
-function renderVocabulary() {
-  const outer = E('section', undefined, 'panel vocab-layout');
-  app.append(outer);
-  const words = active.vocab;
-  // Keep each word's original index for progress saved before filtering was added.
-  const remaining = words.map((_, index) => index).filter(index => !state.known[index]);
-  const position = Math.max(0, remaining.indexOf(flashIndex));
-  const knownCount = words.length - remaining.length;
-  const count = remaining.length ? (position + 1) + ' / ' + remaining.length + ' to review · ' : '';
-  outer.append(E('p', count + knownCount + ' marked known', 'muted'));
-
-  const modebar = E('div', undefined, 'actions');
-  modebar.append(B('Matching practice', () => renderMatching(outer)), B('Flashcards', renderActivityVocabulary));
-  outer.append(modebar);
-
-  const card = E('div', undefined, 'flashcard');
-  outer.append(card);
-  if (remaining.length) {
-    flashIndex = remaining[position];
-    const word = words[flashIndex];
-    card.append(E('small', word.meta), E('h3', word.word));
-    if (revealed) {
-      card.append(E('p', word.meaning));
-    } else {
-      card.append(B('Reveal meaning', () => {
-        revealed = true;
-        renderActivityVocabulary();
-      }));
-    }
-
-    const controls = E('div', undefined, 'actions');
-    controls.append(
-      B('Previous', () => move(-1)),
-      B('Review again', () => move(1)),
-      B('I know this', () => {
-        state.known[flashIndex] = true;
-        save();
-        move(1);
-      }, 'primary'),
-      B('Next', () => move(1))
-    );
-    outer.append(controls);
-  } else {
-    card.append(E('h3', 'All words marked known'), B('Study all words again', () => {
-      // Explicit false values also override progress loaded from older reading decks.
-      words.forEach((_, index) => { state.known[index] = false; });
-      save();
-      flashIndex = 0;
-      revealed = false;
-      renderActivityVocabulary();
-    }));
+function renderVocabulary(){
+  const outer=E('section',undefined,'panel vocab-layout');app.append(outer);
+  const words=active.vocab,isMaster=['reference-248','reference-261'].includes(active.id),mode=state.vocabMode||(isMaster?'list':'flashcards');
+  if(isMaster&&mode==='list'){renderMasterVocabularyList(outer);return}
+  const remaining=words.map((_,index)=>index).filter(index=>!state.known[index]);
+  const position=Math.max(0,remaining.indexOf(flashIndex)),knownCount=words.length-remaining.length;
+  const count=remaining.length?(position+1)+' / '+remaining.length+' to review · ':'';
+  outer.append(E('p',count+knownCount+' marked known','muted'));
+  vocabularyModeBar(outer,'flashcards');
+  const card=E('div',undefined,'flashcard');outer.append(card);
+  if(remaining.length){
+    flashIndex=remaining[position];const word=words[flashIndex];
+    card.append(E('small',(word.group?word.group+' · ':'')+word.meta),E('h3',word.word));
+    if(revealed)card.append(E('p',word.meaning));else card.append(B('Reveal meaning',()=>{revealed=true;renderActivityVocabulary()}));
+    const controls=E('div',undefined,'actions');
+    controls.append(B('Previous',()=>move(-1)),B('Review again',()=>move(1)),B('I know this',()=>{state.known[flashIndex]=true;save();move(1)},'primary'),B('Next',()=>move(1)));outer.append(controls);
+  }else{
+    card.append(E('h3','All words marked known'),B('Study all words again',()=>{words.forEach((_,index)=>{state.known[index]=false});save();flashIndex=0;revealed=false;renderActivityVocabulary()}));
   }
-
-  const list = E('details');
-  list.style.marginTop = '25px';
-  list.append(E('summary', 'Show word list'));
-  const table = E('table');
-  const headings = E('tr');
-  ['Word', 'Meaning'].forEach(label => headings.append(E('th', label)));
-  table.append(headings);
-  words.forEach(word => {
-    const row = E('tr');
-    row.append(E('td', word.word), E('td', word.meaning));
-    table.append(row);
-  });
-  list.append(table);
-  outer.append(list);
-
-  const source = E('details');
-  source.style.marginTop = '20px';
-  source.append(E('summary', 'Original vocabulary pages'));
-  for (const page of (active.skill === 'Reading' ? active.vocabularyPages : active.pages)) {
-    const img = E('img');
-    img.src = active.vocabEdition==='v9'?DATA.v9Images[page]:DATA.images[page];
-    img.alt = 'Vocabulary source page ' + page;
-    img.loading = 'lazy';
-    img.style.width = '100%';
-    source.append(img);
+  if(!isMaster){
+    const list=E('details');list.style.marginTop='25px';list.append(E('summary','Show word list'));const table=E('table'),headings=E('tr');
+    ['Word','Meaning'].forEach(label=>headings.append(E('th',label)));table.append(headings);
+    words.forEach(word=>{const row=E('tr');row.append(E('td',word.word),E('td',word.meaning));table.append(row)});list.append(table);outer.append(list);
   }
-  outer.append(source);
-
-  function move(offset) {
-    flashIndex = remaining[(position + offset + remaining.length) % remaining.length];
-    revealed = false;
-    renderActivityVocabulary();
-  }
+  appendVocabularySource(outer);
+  function move(offset){flashIndex=remaining[(position+offset+remaining.length)%remaining.length];revealed=false;renderActivityVocabulary()}
 }
 function switchPart(part){state.part=part;save();renderActivity();window.scrollTo(0,0)}
 function renderPartTabs(){let tabs=E('nav',undefined,'activity-parts');tabs.setAttribute('aria-label','Activity parts');for(let [part,label]of [['reading','Part 1: Reading'],['vocabulary','Part 2: Vocabulary']]){let b=B(label,()=>switchPart(part));b.setAttribute('aria-pressed',String(state.part===part));tabs.append(b)}app.append(tabs);let controls=E('div',undefined,'actions');if(!state.submitted)controls.append(B(state.deadline?'Timer running':'Start 20-minute timer',()=>{if(!state.deadline){state.deadline=Date.now()+1200000;save();startTimer()}}));let timer=E('span','','timer');timer.id='timer';controls.append(timer);app.append(controls)}
-function renderMatching(outer){outer.replaceChildren();let words=active.vocab;state.matching||={group:0,answers:{},submitted:{},orders:{}};let m=state.matching,g=m.group,start=g*5,items=words.slice(start,start+5);m.orders[g]||=shuffled(items.length);m.answers[g]||={};let answers=m.answers[g],submitted=!!m.submitted[g],selected='';outer.append(E('h3','Match words and meanings'),E('p','Drag a word to its meaning, or select a word and then select a gap.','muted'));let toolbar=E('div',undefined,'actions');toolbar.append(B('Flashcards',()=>renderActivityVocabulary()),E('span','Set '+(g+1)+' of '+Math.ceil(words.length/5),'muted'));outer.append(toolbar);let bank=E('div',undefined,'bank');m.orders[g].forEach(i=>{let b=B(items[i].word,()=>{selected=String(i);bank.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.draggable=!submitted;b.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));bank.append(b)});outer.append(bank);items.forEach((v,i)=>{let row=E('div',undefined,'match-row');row.append(E('span',(i+1)+'. '+v.meaning));let controls=E('div',undefined,'actions'),gap=B(answers[i]!==undefined?items[answers[i]].word:'Select gap',()=>{if(selected!==''&&!submitted)set(Number(selected))},'drop');gap.setAttribute('aria-label','Match for meaning '+(i+1));gap.ondragover=e=>e.preventDefault();gap.ondrop=e=>{e.preventDefault();let data=e.dataTransfer.getData('text/plain');if(/^\d+$/.test(data)&&Number(data)<items.length&&!submitted)set(Number(data))};gap.disabled=submitted;function set(value){answers[i]=value;save();gap.textContent=items[value].word;select.value=String(value)}let select=E('select');select.setAttribute('aria-label','Word for meaning '+(i+1));let prompt=E('option','Choose a word');prompt.value='';select.append(prompt);m.orders[g].forEach(k=>{let opt=E('option',items[k].word);opt.value=String(k);select.append(opt)});select.value=answers[i]===undefined?'':String(answers[i]);select.disabled=submitted;select.onchange=()=>{if(select.value===''){delete answers[i];gap.textContent='Select gap';save()}else set(Number(select.value))};controls.append(gap,select);row.append(controls);if(submitted)row.append(E('p',answers[i]===i?'Correct.':'Correct answer: '+v.word,'match-feedback'));outer.append(row)});let actions=E('div',undefined,'actions');actions.style.marginTop='16px';actions.append(B(submitted?'Try again':'Submit Answers',()=>{if(submitted){m.submitted[g]=false;m.answers[g]={}}else m.submitted[g]=true;save();renderMatching(outer)},'primary'));let prev=B('Previous set',()=>{m.group--;save();renderMatching(outer)});prev.disabled=g===0;let next=B('Next set',()=>{m.group++;save();renderMatching(outer)});next.disabled=start+5>=words.length;actions.append(prev,next);outer.append(actions);if(submitted)outer.append(E('p','Score: '+items.filter((_,i)=>answers[i]===i).length+' / '+items.length,'result'));save()}
+function renderMatching(outer){outer.replaceChildren();let words=active.vocab;state.matching||={group:0,answers:{},submitted:{},orders:{}};let m=state.matching,g=m.group,start=g*5,items=words.slice(start,start+5);m.orders[g]||=shuffled(items.length);m.answers[g]||={};let answers=m.answers[g],submitted=!!m.submitted[g],selected='';outer.append(E('h3','Match words and meanings'),E('p','Drag a word to its meaning, or select a word and then select a gap.','muted'));let toolbar=E('div',undefined,'actions');if(['reference-248','reference-261'].includes(active.id))toolbar.append(B('Vocabulary list',()=>setVocabularyMode('list')));toolbar.append(B('Flashcards',()=>setVocabularyMode('flashcards')),E('span','Set '+(g+1)+' of '+Math.ceil(words.length/5),'muted'));outer.append(toolbar);let bank=E('div',undefined,'bank');m.orders[g].forEach(i=>{let b=B(items[i].word,()=>{selected=String(i);bank.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.draggable=!submitted;b.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));bank.append(b)});outer.append(bank);items.forEach((v,i)=>{let row=E('div',undefined,'match-row');row.append(E('span',(i+1)+'. '+v.meaning));let controls=E('div',undefined,'actions'),gap=B(answers[i]!==undefined?items[answers[i]].word:'Select gap',()=>{if(selected!==''&&!submitted)set(Number(selected))},'drop');gap.setAttribute('aria-label','Match for meaning '+(i+1));gap.ondragover=e=>e.preventDefault();gap.ondrop=e=>{e.preventDefault();let data=e.dataTransfer.getData('text/plain');if(/^\d+$/.test(data)&&Number(data)<items.length&&!submitted)set(Number(data))};gap.disabled=submitted;function set(value){answers[i]=value;save();gap.textContent=items[value].word;select.value=String(value)}let select=E('select');select.setAttribute('aria-label','Word for meaning '+(i+1));let prompt=E('option','Choose a word');prompt.value='';select.append(prompt);m.orders[g].forEach(k=>{let opt=E('option',items[k].word);opt.value=String(k);select.append(opt)});select.value=answers[i]===undefined?'':String(answers[i]);select.disabled=submitted;select.onchange=()=>{if(select.value===''){delete answers[i];gap.textContent='Select gap';save()}else set(Number(select.value))};controls.append(gap,select);row.append(controls);if(submitted)row.append(E('p',answers[i]===i?'Correct.':'Correct answer: '+v.word,'match-feedback'));outer.append(row)});let actions=E('div',undefined,'actions');actions.style.marginTop='16px';actions.append(B(submitted?'Try again':'Submit Answers',()=>{if(submitted){m.submitted[g]=false;m.answers[g]={}}else m.submitted[g]=true;save();renderMatching(outer)},'primary'));let prev=B('Previous set',()=>{m.group--;save();renderMatching(outer)});prev.disabled=g===0;let next=B('Next set',()=>{m.group++;save();renderMatching(outer)});next.disabled=start+5>=words.length;actions.append(prev,next);outer.append(actions);if(submitted)outer.append(E('p','Score: '+items.filter((_,i)=>answers[i]===i).length+' / '+items.length,'result'));save()}
 function renderActivityVocabulary(){let old=app.querySelector('.vocab-layout');old?.remove();renderVocabulary()}
 function activitySourceImage(page){return active.sourceEdition==='v9'?DATA.v9Images[page]:DATA.images[page]}
 function originalActivity(panel){if(!active.pages.length)return;let detail=E('details',undefined,'original-source');detail.append(E('summary','Show original activity'));for(const page of active.pages){let img=E('img');img.src=activitySourceImage(page);img.alt='Original packet page '+page;img.loading='lazy';detail.append(img)}panel.append(detail)}
